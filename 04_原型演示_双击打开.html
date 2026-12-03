@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DiTing 原型演示 · 舆情研判台（五阶段全流程 v2）</title>
+<style>
+  :root {
+    --blue: #2563EB; --blue-soft: #eef3ff;
+    --ink: #0f172a; --ink-2: #475569; --ink-3: #94a3b8;
+    --line: #e2e8f0; --bg: #f1f4f9;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+
+  /* ===== 左右分栏：左 82% / 右 18%，分栏与连线是底线，仅极窄(620px)才堆叠 ===== */
+  .stage { display: flex; position: relative; height: calc(100vh - 36px); max-width: 1680px; margin: 0 auto; background: #fff; }
+  /* 资源链接底栏 */
+  .res-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: flex; align-items: center; gap: 18px; padding: 8px 28px; background: #fff; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-3); }
+  .res-bar a { color: var(--blue); text-decoration: none; font-weight: 600; }
+  .res-bar a:hover { text-decoration: underline; }
+  .res-bar .sep { color: var(--line); }
+  .proto-col { flex: 0 0 82%; overflow-y: auto; border-right: 2px solid var(--line); }
+  .notes-col { flex: 1 1 18%; overflow-y: auto; padding: 18px 12px; background: #fafbfe; }
+  svg.lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; }
+
+  .anno { position: relative; }
+  .anno::after {
+    content: attr(data-note); position: absolute; top: -9px; right: -9px;
+    min-width: 18px; height: 18px; padding: 0 3px; border-radius: 9px;
+    background: var(--blue); color: #fff; font: 600 11px/18px sans-serif; text-align: center; z-index: 2;
+  }
+  .anno.hl { outline: 2px dashed var(--blue); outline-offset: 3px; border-radius: 6px; }
+  .note { margin-bottom: 14px; padding: 10px 12px; background: #fff; border: 1px solid var(--line); border-left: 3px solid var(--blue); border-radius: 8px; }
+  .note .badge { display: inline-block; min-width: 18px; height: 18px; margin-right: 6px; border-radius: 9px; background: var(--blue); color: #fff; font: 600 11px/18px sans-serif; text-align: center; }
+  .note h4 { display: inline; font-size: 13px; }
+  .note p { font-size: 12px; color: var(--ink-2); margin-top: 6px; line-height: 1.65; }
+
+  /* ===== 原型本体 ===== */
+  .topbar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 20px; padding: 14px 28px; background: #fff; border-bottom: 1px solid var(--line); }
+  .topbar .logo { font-weight: 700; font-size: 15px; }
+  .topbar .logo i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #10b981; margin-right: 7px; }
+  .topbar .env { font-size: 11px; color: var(--ink-3); border: 1px solid var(--line); padding: 2px 8px; border-radius: 10px; }
+  .tabs { display: flex; gap: 4px; margin-left: auto; }
+  .tab { padding: 7px 16px; font-size: 13px; color: var(--ink-2); border-radius: 8px; cursor: pointer; user-select: none; }
+  .tab.active { background: var(--blue-soft); color: var(--blue); font-weight: 600; }
+
+  .page { display: none; padding: 24px 28px 48px; }
+  .page.active { display: block; }
+
+  .searchrow { display: flex; gap: 10px; margin: 6px 0 12px; }
+  .searchrow input { flex: 0 0 440px; max-width: 60%; height: 42px; padding: 0 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; outline: none; }
+  .searchrow input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+  .btn-primary { height: 42px; padding: 0 24px; background: var(--blue); color: #fff; border: 0; border-radius: 10px; font-size: 14px; cursor: pointer; }
+  .btn-primary:disabled { background: #a8bdf0; cursor: not-allowed; }
+  .btn-primary.loading { background: #1d4ed8; cursor: progress; }
+  .btn-primary.sm { height: 30px; padding: 0 14px; font-size: 12.5px; }
+  .btn-ghost { height: 30px; padding: 0 14px; background: #fff; color: var(--ink-2); border: 1px solid #cbd5e1; border-radius: 10px; font-size: 12.5px; cursor: pointer; }
+
+  .stats { display: flex; gap: 12px; margin-bottom: 20px; }
+  .stat { flex: 1; max-width: 220px; padding: 12px 16px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+  .stat b { display: block; font-size: 20px; font-weight: 700; }
+  .stat span { font-size: 11px; color: var(--ink-3); }
+
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
+  .card h3 { font-size: 15px; margin-bottom: 10px; }
+  .card h3 small { font-weight: 400; color: var(--ink-3); font-size: 12px; margin-left: 8px; }
+  .card p { font-size: 13px; color: var(--ink-2); line-height: 1.8; }
+  .tag { display: inline-block; padding: 2px 9px; margin: 0 6px 6px 0; border-radius: 10px; font-size: 11px; background: var(--blue-soft); color: var(--blue); }
+  .tag.g { background: #ecfdf5; color: #059669; }
+  .tag.y { background: #fffbeb; color: #b45309; }
+
+  /* 引文块（可点击溯源） */
+  .quote { display: inline; background: var(--blue-soft); border-bottom: 1.5px dashed var(--blue); cursor: pointer; border-radius: 3px; padding: 0 3px; }
+  .quote:hover { background: #dbe7ff; }
+
+  /* 表格 */
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; padding: 8px 10px; color: var(--ink-3); font-weight: 600; font-size: 11px; border-bottom: 1px solid var(--line); }
+  td { padding: 9px 10px; border-bottom: 1px solid #f1f5f9; color: var(--ink-2); }
+  tr.hl-row td { background: var(--blue-soft); color: var(--ink); }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 9px; font-size: 11px; }
+  .pill.neg { background: #fef2f2; color: #dc2626; }
+  .pill.pos { background: #ecfdf5; color: #059669; }
+  .pill.neu { background: #f1f5f9; color: #64748b; }
+
+  .toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; font-size: 13px; padding: 9px 18px; border-radius: 10px; opacity: 0; transition: opacity .25s; z-index: 99; pointer-events: none; }
+  .toast.show { opacity: .95; }
+
+  /* ===== v2 新增：框架确认卡 ===== */
+  .fw-strip { font-size: 12.5px; color: #059669; background: #ecfdf5; padding: 8px 12px; border-radius: 8px; }
+  .fw-btns { display: flex; gap: 10px; margin-top: 12px; align-items: center; }
+  .switch { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; cursor: pointer; font-size: 12px; color: var(--ink-2); border: 1px solid var(--line); padding: 3px 10px; border-radius: 12px; user-select: none; }
+  .switch i { width: 26px; height: 14px; border-radius: 8px; background: #cbd5e1; position: relative; transition: background .2s; }
+  .switch i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; transition: left .2s; }
+  .switch.on i { background: var(--blue); }
+  .switch.on i::after { left: 14px; }
+  .switch em { font-style: normal; color: var(--ink-3); }
+
+  /* ===== v2 新增：三引擎进度面板 ===== */
+  .eng-row { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 12.5px; }
+  .eng-name { flex: 0 0 140px; color: var(--ink-2); }
+  .eng-bar { flex: 1; height: 8px; background: #eef2f7; border-radius: 4px; overflow: hidden; }
+  .eng-fill { height: 100%; width: 0; background: var(--blue); }
+  .eng-pct { flex: 0 0 38px; text-align: right; color: var(--ink-3); font-size: 11px; }
+  .reflect { font-size: 12px; color: var(--ink-3); margin-top: 6px; }
+  .budget { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12.5px; color: var(--ink-2); }
+  .budget-fill { background: #f59e0b; }
+  .budget-txt { flex: 0 0 76px; text-align: right; color: var(--ink-3); font-size: 11px; }
+  .approve { margin-top: 10px; padding: 10px 12px; border: 1.5px dashed var(--blue); border-radius: 8px; font-size: 12.5px; color: var(--ink); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .gates { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .gate { padding: 4px 10px; border-radius: 12px; font-size: 11.5px; background: #f1f5f9; color: #94a3b8; }
+  .gate.lit { background: #ecfdf5; color: #059669; font-weight: 600; }
+  .gate.lit::after { content: ' ✓'; }
+  #doneLine { font-size: 12.5px; color: #059669; margin-top: 8px; }
+
+  /* ===== v2 新增：追问区 ===== */
+  .fu-block { margin-top: 10px; padding: 10px 12px; border-radius: 8px; font-size: 13px; line-height: 1.8; }
+  .fu-answer { background: var(--blue-soft); border-left: 3px solid var(--blue); color: var(--ink); }
+  .fu-deny { background: #fef2f2; border-left: 3px solid #dc2626; color: var(--ink); }
+  .link-btn { margin-top: 4px; background: none; border: none; color: var(--blue); text-decoration: underline; cursor: pointer; font-size: 12.5px; padding: 0; }
+
+  @media (max-width: 620px) {
+    .stage { flex-direction: column; height: auto; }
+    .proto-col { border-right: 0; border-bottom: 2px solid var(--line); }
+    svg.lines { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="proto-col" id="protoCol">
+    <div class="topbar">
+      <span class="logo"><i></i>DiTing 舆情研判台</span>
+      <span class="env">本机运行 · 数据不出域</span>
+      <div class="tabs">
+        <div class="tab active" data-page="p1">研判台</div>
+        <div class="tab" data-page="p2">证据归档</div>
+        <div class="tab" data-page="p3">统计底表</div>
+      </div>
+    </div>
+
+    <!-- 页1：研判台（五阶段全流程） -->
+    <div class="page active" id="p1">
+      <div class="searchrow anno" data-note="1" id="searchRow">
+        <input id="topicInput" placeholder="输入研判专题，如：某新品发布近30天舆情">
+        <button class="btn-primary" id="startBtn" disabled>开始研判</button>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><b>1,284</b><span>已归档证据（条）</span></div>
+        <div class="stat"><b>36</b><span>统计底表（张）</span></div>
+        <div class="stat"><b>42%</b><span>今日预算已用</span></div>
+      </div>
+
+      <!-- 阶段2：研判框架确认（人工节点） -->
+      <div class="card anno" data-note="2" id="frameworkCard" style="display:none">
+        <h3>研判框架确认<small>人工节点 · 方向控制权 · 确认后冻结预算与工具授权</small></h3>
+        <div id="fwBody">
+          <p><b>专题：</b><span id="fwTopic">—</span></p>
+          <p><b>章节：</b>① 事实脉络　② 媒体与社媒反应　③ 信息真实性核查　④ 结论与建议</p>
+          <p><b>证据标准：</b>原发/转载分离 · 冻结时间窗 · 逐字引文 ≥5 字符</p>
+          <p><b>宽窄标签：</b>窄=事件主体；宽=关联话题（示例）</p>
+          <p><b>预估预算：</b>$2.5 / 上限 $3.0
+            <span class="switch" id="f10Switch"><i></i>框架自动确认（F10）<em id="f10State">默认关</em></span>
+          </p>
+          <div class="fw-btns">
+            <button class="btn-primary sm" id="fwGo">确认启动</button>
+            <button class="btn-ghost" id="fwEdit">提修改意见</button>
+          </div>
+        </div>
+        <div class="fw-strip" id="fwStrip" style="display:none">框架已确认 · 预算冻结 $2.5/$3.0 · 工具授权已冻结（mcp.frozen）</div>
+      </div>
+
+      <!-- 阶段3：三引擎并行取证 -->
+      <div class="card anno" data-note="3" id="progressPanel" style="display:none">
+        <h3>并行取证<small>阶段3 · 三引擎 × 段内反思契约</small></h3>
+        <div class="eng-row"><span class="eng-name">insight 档案研析</span><div class="eng-bar"><div class="eng-fill" id="fillInsight"></div></div><span class="eng-pct" id="pctInsight">0%</span></div>
+        <div class="eng-row"><span class="eng-name">media 媒介取证</span><div class="eng-bar"><div class="eng-fill" id="fillMedia"></div></div><span class="eng-pct" id="pctMedia">0%</span></div>
+        <div class="eng-row"><span class="eng-name">query 新闻溯源</span><div class="eng-bar"><div class="eng-fill" id="fillQuery"></div></div><span class="eng-pct" id="pctQuery">0%</span></div>
+        <p class="reflect">反思循环：按契约追加补查（insight 3 次 / media 2 次 / query 2 次），缺口生成补查任务</p>
+        <div class="budget"><span>预算余量</span><div class="eng-bar" style="flex:1"><div class="eng-fill budget-fill" id="budgetFill"></div></div><span class="budget-txt" id="budgetTxt">$0.0 / $3.0</span></div>
+        <div class="approve" id="approveCard" style="display:none">
+          <span>深采审批：微博话题页需深采 5 页（预估 $0.6）——批准才执行</span>
+          <button class="btn-primary sm" id="apYes">批准 5 页</button>
+          <button class="btn-ghost" id="apNo">拒绝</button>
+        </div>
+        <div class="gates" id="gateRow" style="display:none">
+          <span class="gate" id="g1">① Planner 证据充分性</span>
+          <span class="gate" id="g2">② Verifier 引用命中</span>
+          <span class="gate" id="g3">③ Advocate 反方审查</span>
+        </div>
+        <p id="doneLine" style="display:none">三道门禁通过 → report 六阶段成稿 → 程序校验通过。报告已生成，可追问。</p>
+      </div>
+
+      <!-- 报告卡（示例，可直接体验溯源） -->
+      <div class="card anno" data-note="4" id="reportCard">
+        <h3>研判报告 · 示例专题<small>示例报告 · 程序校验已过</small></h3>
+        <span class="tag g">引用真实率 96%（示例）</span><span class="tag y">2 条结论降级标注</span>
+        <div class="gates">
+          <span class="gate lit">① Planner 证据充分</span>
+          <span class="gate lit">② Verifier 引用命中</span>
+          <span class="gate lit">③ Advocate 反方通过</span>
+        </div>
+        <p style="margin-top:8px">
+          监测期内共识别有效讨论 <span class="quote" data-evid="ev-017">412 条</span>，原发内容占比 <span class="quote" data-evid="ev-023">63%</span>；
+          情感分布以中性为主（示例）。带下划线的<span class="quote" data-evid="ev-017">蓝色数字</span>均可点击，跳转到归档原文溯源。
+        </p>
+      </div>
+
+      <!-- 阶段5：追问 -->
+      <div class="card anno" data-note="5" id="followupCard" style="display:none">
+        <h3>对报告追问<small>阶段5 · 仅限报告结论与归档原文</small></h3>
+        <div class="searchrow">
+          <input id="fuInput" placeholder="试一试：原发占比 63% 怎么算的？">
+          <button class="btn-primary" id="fuBtn">追问</button>
+        </div>
+        <div class="fu-block fu-answer" id="fuAnswer" style="display:none">
+          <b>追问回答（附引文）：</b>
+          <p>原发占比 <span class="quote" data-evid="ev-023">63%</span> 的口径：原发内容数 ÷（原发 + 已核转载），出自认证底表 ds-02（冻结时间窗内，禁止跨行借数）。</p>
+          <button class="link-btn" id="goDs02">查看底表 ds-02 →</button>
+        </div>
+        <div class="fu-block fu-deny" id="fuDeny" style="display:none">
+          <b>已拒答：</b><span id="fuDenyQ"></span>超出本报告与归档原文范围。按设计明确拒答、不编造——追问范围仅限报告结论与归档原文。
+        </div>
+      </div>
+    </div>
+
+    <!-- 页2：证据归档 -->
+    <div class="page" id="p2">
+      <div class="card">
+        <h3>证据归档库<small>quote 引用的唯一合法来源</small></h3>
+        <table>
+          <thead><tr><th>编号</th><th>抓取时间</th><th>平台</th><th>摘要</th><th>情感（本地五级）</th></tr></thead>
+          <tbody>
+            <tr class="hl-row" id="ev-017"><td>ev-017</td><td>12-01 09:41</td><td>微博</td><td>"上市三天线下排队体验，热度比预期高"（原发）</td><td><span class="pill pos">偏正面</span></td></tr>
+            <tr id="ev-023"><td>ev-023</td><td>12-01 11:02</td><td>新闻</td><td>多家媒体报道发布会内容（转载，源头已核）</td><td><span class="pill neu">中性</span></td></tr>
+            <tr><td>ev-031</td><td>12-01 13:15</td><td>论坛</td><td>"续航实测不如宣传，有点失望"</td><td><span class="pill neg">偏负面</span></td></tr>
+            <tr><td>ev-044</td><td>12-01 15:47</td><td>公众号</td><td>深度评测长文，数据引用需复核（降级标注）</td><td><span class="pill neu">中性</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 页3：统计底表 -->
+    <div class="page" id="p3">
+      <div class="card">
+        <h3>统计底表<small>报告数字的认证来源，禁止跨行借数</small></h3>
+        <table>
+          <thead><tr><th>dataset_id</th><th>行标签</th><th>值</th><th>口径</th></tr></thead>
+          <tbody>
+            <tr><td>ds-01</td><td>有效讨论数</td><td>412</td><td>去重后、时间窗冻结内</td></tr>
+            <tr id="ds-02"><td>ds-02</td><td>原发占比</td><td>63%</td><td>原发/（原发+已核转载）</td></tr>
+            <tr><td>ds-03</td><td>负面占比</td><td>11%</td><td>本地五级情感模型</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes-col" id="notesCol">
+    <div class="note" data-note="1">
+      <span class="badge">1</span><h4>专题输入框 + 开始按钮</h4>
+      <p>作用：任务入口。交互：输入后按钮解禁（真的可以试），回车等同点击；状态机 禁用→可点→提交中。异常：为空保持禁用；流程走完后可再点一次重置重跑（重置后可先开 F10 试试跳过框架）。</p>
+    </div>
+    <div class="note" data-note="2">
+      <span class="badge">2</span><h4>研判框架确认卡（人工节点）</h4>
+      <p>作用：出发前对齐方向——章节+证据标准+宽窄标签+预估预算。交互：确认启动=冻结预算与工具授权；提修改=重新生成。F10 开关默认关，开了跳过此卡直接取证（控制默认、效率可选）。</p>
+    </div>
+    <div class="note" data-note="3">
+      <span class="badge">3</span><h4>三引擎并行进度面板</h4>
+      <p>作用：取证过程透明。三路并行（insight/media/query）+段内反思契约；深采弹窗批准才执行（合规卡点，点一下试试）；预算余量实时可见（成本卡点）。缺口如实标注，不静默丢弃。</p>
+    </div>
+    <div class="note" data-note="4">
+      <span class="badge">4</span><h4>报告卡 + 三道门禁徽章</h4>
+      <p>作用：可溯源交付。Planner→Verifier→Advocate 依次过审后成稿；蓝色下划线数字可点击，跳"证据归档"高亮原文；门禁未过的内容显示"降级标注"而非隐藏。</p>
+    </div>
+    <div class="note" data-note="5">
+      <span class="badge">5</span><h4>报告追问框</h4>
+      <p>作用：对报告追问。范围内（如"原发占比怎么算的"）→带逐字引文回答，可跳认证底表；超范围→明确拒答不编造。两条路径都可以现场试。</p>
+    </div>
+  </div>
+  <svg class="lines" id="lines"></svg>
+</div>
+<div class="res-bar">
+  <span>配套资料：</span>
+  <a href="https://qqs7y1hozd1.feishu.cn/wiki/QnPwwpKgKiGpFCkUrs7ciMIbnff" target="_blank" rel="noopener">✅AI产品经理知识库</a>
+  <span class="sep">|</span>
+  <a href="https://v11enp9ok1h.feishu.cn/wiki/KiIvwdFOciiqqNkwKzTcmn88ndL" target="_blank" rel="noopener">✅AI知识库</a>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===== 连线绘制（加载/滚动/缩放/切页/内容变化后都要重绘） ===== */
+function drawLines() {
+  const stage = document.getElementById('stage');
+  const svg = document.getElementById('lines');
+  svg.innerHTML = '';
+  const sr = stage.getBoundingClientRect();
+  document.querySelectorAll('.anno').forEach(el => {
+    if (el.offsetParent === null) return; // 隐藏页/隐藏卡的元素不画
+    const note = document.querySelector('.note[data-note="' + el.dataset.note + '"]');
+    if (!note) return;
+    const a = el.getBoundingClientRect(), b = note.getBoundingClientRect();
+    const x1 = a.right - sr.left,  y1 = a.top + a.height / 2 - sr.top;
+    const x2 = b.left - sr.left,   y2 = b.top + b.height / 2 - sr.top;
+    const mx = (x1 + x2) / 2;
+    const NS = 'http://www.w3.org/2000/svg';
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`);
+    path.setAttribute('fill', 'none'); path.setAttribute('stroke', '#2563EB');
+    path.setAttribute('stroke-width', '2');
+    svg.appendChild(path);
+    [[x1, y1], [x2, y2]].forEach(([cx, cy]) => {
+      const dot = document.createElementNS(NS, 'circle');
+      dot.setAttribute('cx', cx); dot.setAttribute('cy', cy); dot.setAttribute('r', 3.5);
+      dot.setAttribute('fill', '#2563EB');
+      svg.appendChild(dot);
+    });
+  });
+}
+function redraw() { requestAnimationFrame(drawLines); }
+
+/* ===== 悬停说明 → 高亮元素 ===== */
+document.querySelectorAll('.note').forEach(n => {
+  n.addEventListener('mouseenter', () => {
+    const el = document.querySelector('.anno[data-note="' + n.dataset.note + '"]');
+    if (el) el.classList.add('hl');
+  });
+  n.addEventListener('mouseleave', () => {
+    const el = document.querySelector('.anno[data-note="' + n.dataset.note + '"]');
+    if (el) el.classList.remove('hl');
+  });
+});
+
+/* ===== toast ===== */
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* ===== tab 切换 ===== */
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === t));
+    document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === t.dataset.page));
+    redraw();
+  });
+});
+
+/* ===== 引文点击 → 跳证据归档并高亮 ===== */
+function bindQuotes() {
+  document.querySelectorAll('.quote').forEach(q => {
+    if (q.dataset.bound) return;
+    q.dataset.bound = '1';
+    q.addEventListener('click', () => {
+      const target = document.getElementById(q.dataset.evid);
+      document.querySelector('.tab[data-page="p2"]').click();
+      document.querySelectorAll('#p2 tr').forEach(r => r.classList.remove('hl-row'));
+      if (target) { target.classList.add('hl-row'); target.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      showToast('已溯源到归档原文 ' + q.dataset.evid);
+      setTimeout(() => target && target.classList.remove('hl-row'), 2600);
+    });
+  });
+}
+bindQuotes();
+
+/* ===== 交互1：输入 → 按钮解禁 ===== */
+const input = document.getElementById('topicInput');
+const btn = document.getElementById('startBtn');
+input.addEventListener('input', () => { btn.disabled = input.value.trim() === ''; });
+input.addEventListener('keydown', e => { if (e.key === 'Enter' && !btn.disabled) btn.click(); });
+
+/* ===== 阶段2：框架确认卡（状态机 idle→framework→running→done） ===== */
+let stage = 'idle', busy = false, f10 = false;
+const fwCard = document.getElementById('frameworkCard');
+const fwBody = document.getElementById('fwBody');
+const fwStrip = document.getElementById('fwStrip');
+const fwTopic = document.getElementById('fwTopic');
+const f10Switch = document.getElementById('f10Switch');
+const f10State = document.getElementById('f10State');
+const prog = document.getElementById('progressPanel');
+const fuCard = document.getElementById('followupCard');
+const AP_ORIG = document.getElementById('approveCard').innerHTML;
+
+f10Switch.addEventListener('click', () => {
+  f10 = !f10;
+  f10Switch.classList.toggle('on', f10);
+  f10State.textContent = f10 ? '已开' : '默认关';
+  if (f10) {
+    showToast(stage === 'framework'
+      ? 'F10 已开：再点上方"开始研判"直接取证（演示）'
+      : 'F10 已开：下次研判将跳过框架确认（默认关闭，效率可选）');
+  }
+});
+
+function resetFlow() {
+  fwCard.style.display = 'none'; fwBody.style.display = ''; fwStrip.style.display = 'none';
+  prog.style.display = 'none';
+  ['fillInsight', 'fillMedia', 'fillQuery', 'budgetFill'].forEach(id => document.getElementById(id).style.width = '0');
+  ['pctInsight', 'pctMedia', 'pctQuery'].forEach(id => document.getElementById(id).textContent = '0%');
+  document.getElementById('budgetTxt').textContent = '$0.0 / $3.0';
+  const ap = document.getElementById('approveCard');
+  ap.style.display = 'none'; ap.innerHTML = AP_ORIG;
+  bindApprove();
+  document.getElementById('gateRow').style.display = 'none';
+  ['g1', 'g2', 'g3'].forEach(id => document.getElementById(id).classList.remove('lit'));
+  document.getElementById('doneLine').style.display = 'none';
+  fuCard.style.display = 'none';
+  document.getElementById('fuAnswer').style.display = 'none';
+  document.getElementById('fuDeny').style.display = 'none';
+  document.getElementById('fuInput').value = '';
+  f10 = false; // F10 产品口径默认关闭，重置一并还原
+  f10Switch.classList.remove('on');
+  f10State.textContent = '默认关';
+  stage = 'idle';
+  redraw();
+}
+
+btn.addEventListener('click', () => {
+  if (busy) return;
+  if (stage === 'running') { showToast('研判进行中，请等流程走完'); return; }
+  if (stage === 'framework' && !f10) { showToast('框架已生成：请在框架卡点"确认启动"，或打开 F10 后再点本按钮直接取证'); return; }
+  if (stage === 'done') resetFlow(); // 重置后立即开始新一轮
+  busy = true;
+  btn.classList.add('loading'); btn.textContent = '提交中…';
+  setTimeout(() => {
+    btn.classList.remove('loading'); btn.textContent = '开始研判'; busy = false;
+    if (f10) {
+      fwCard.style.display = ''; fwBody.style.display = 'none'; fwStrip.style.display = '';
+      showToast('F10 已开：框架自动确认，直接进入取证（演示）');
+      startEngines();
+    } else {
+      fwTopic.textContent = input.value.trim();
+      fwCard.style.display = '';
+      fwCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      stage = 'framework';
+      showToast('框架已生成：请确认或提修改（人工节点 · 演示）');
+    }
+    redraw();
+  }, 600);
+});
+
+document.getElementById('fwGo').addEventListener('click', () => {
+  fwBody.style.display = 'none'; fwStrip.style.display = '';
+  showToast('预算与工具授权已冻结，进入并行取证');
+  startEngines();
+});
+document.getElementById('fwEdit').addEventListener('click', () => {
+  showToast('已记录修改意见，框架重新生成（演示）');
+});
+
+/* ===== 阶段3：三引擎取证动画 ===== */
+function animateFill(fill, pct, dur) {
+  const t0 = performance.now();
+  (function step(t) {
+    const p = Math.min(1, (t - t0) / dur);
+    fill.style.width = (p * 100).toFixed(1) + '%';
+    if (pct) pct.textContent = Math.round(p * 100) + '%';
+    if (p < 1) requestAnimationFrame(step);
+  })(t0);
+}
+function animateBudget(dur) {
+  const fill = document.getElementById('budgetFill');
+  const txt = document.getElementById('budgetTxt');
+  const t0 = performance.now();
+  (function step(t) {
+    const p = Math.min(1, (t - t0) / dur);
+    fill.style.width = (p * 60).toFixed(1) + '%'; // 1.8/3.0 = 60%
+    txt.textContent = '$' + (p * 1.8).toFixed(1) + ' / $3.0';
+    if (p < 1) requestAnimationFrame(step);
+  })(t0);
+}
+function startEngines() {
+  stage = 'running';
+  prog.style.display = '';
+  prog.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  redraw();
+  animateFill(document.getElementById('fillInsight'), document.getElementById('pctInsight'), 2200);
+  animateFill(document.getElementById('fillMedia'), document.getElementById('pctMedia'), 2900);
+  animateFill(document.getElementById('fillQuery'), document.getElementById('pctQuery'), 2600);
+  animateBudget(3000);
+  setTimeout(() => {
+    document.getElementById('approveCard').style.display = '';
+    showToast('深采审批：批准才执行（合规卡点）');
+    redraw();
+  }, 1500);
+  setTimeout(() => { document.getElementById('gateRow').style.display = ''; redraw(); }, 3200);
+  setTimeout(() => document.getElementById('g1').classList.add('lit'), 3400);
+  setTimeout(() => document.getElementById('g2').classList.add('lit'), 3800);
+  setTimeout(() => document.getElementById('g3').classList.add('lit'), 4200);
+  setTimeout(() => {
+    document.getElementById('doneLine').style.display = '';
+    fuCard.style.display = '';
+    fuCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    stage = 'done';
+    showToast('研判完成：报告可追问，蓝色数字可溯源（演示）');
+    redraw();
+  }, 4600);
+}
+function bindApprove() {
+  document.getElementById('apYes').addEventListener('click', () => {
+    document.getElementById('approveCard').innerHTML = '深采：已批准 5 页，执行中（只抓批准范围）';
+    showToast('深采获批：只执行批准范围');
+    redraw();
+  });
+  document.getElementById('apNo').addEventListener('click', () => {
+    document.getElementById('approveCard').innerHTML = '深采：已拒绝——该线索缺口将如实标注（降级可见）';
+    showToast('深采已拒：缺口如实标注');
+    redraw();
+  });
+}
+bindApprove();
+
+/* ===== 阶段5：追问（范围内带引文回答 / 超范围拒答） ===== */
+const fuInput = document.getElementById('fuInput');
+document.getElementById('fuBtn').addEventListener('click', submitFollowup);
+fuInput.addEventListener('keydown', e => { if (e.key === 'Enter') submitFollowup(); });
+function submitFollowup() {
+  const q = fuInput.value.trim();
+  if (!q) return;
+  const inScope = /(怎么算|口径|占比|哪来|来源|多少|依据)/.test(q);
+  document.getElementById('fuAnswer').style.display = inScope ? '' : 'none';
+  document.getElementById('fuDeny').style.display = inScope ? 'none' : '';
+  if (!inScope) document.getElementById('fuDenyQ').textContent = '"' + q + '"';
+  showToast(inScope ? '追问命中归档范围：回答附逐字引文' : '超出范围：明确拒答，不编造');
+  redraw();
+}
+document.getElementById('goDs02').addEventListener('click', () => {
+  const target = document.getElementById('ds-02');
+  document.querySelector('.tab[data-page="p3"]').click();
+  document.querySelectorAll('#p3 tr').forEach(r => r.classList.remove('hl-row'));
+  if (target) { target.classList.add('hl-row'); target.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  showToast('已跳转到认证底表 ds-02');
+  setTimeout(() => target && target.classList.remove('hl-row'), 2600);
+});
+
+window.addEventListener('load', drawLines);
+window.addEventListener('resize', redraw);
+document.getElementById('protoCol').addEventListener('scroll', drawLines);
+document.getElementById('notesCol').addEventListener('scroll', drawLines);
+</script>
+</body>
+</html>
